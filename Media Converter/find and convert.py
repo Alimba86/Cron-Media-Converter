@@ -19,8 +19,9 @@ def get_settings():
     """
     settings = {}
     
-    settings['filetypes'] = ('.avi', '.mp4', '.mov', '.mkv', '.wmv', '.mp3', '.ogg', '.wma', '.flac', '.wav')
+    settings['filetypes'] = ('.avi', '.mp4', '.mov', '.mkv', '.wmv', '.mts', '.mp3', '.ogg', '.wma', '.flac', '.wav',)
     settings['starting_path'] = '/Users/spirosaliprantis/'
+    settings['excluded_paths'] = ('.yarn', 'sources',)
     
     return settings
 
@@ -118,10 +119,6 @@ def do_convert(media_meta):
             return 'audiovisual'
 
 
-# TODO: Implement a way to add exclude paths.
-# TODO: Increase sample size and retest
-
-
 def convert_video_only(media):
     """
         Converts video only videos into appropriate format.
@@ -160,7 +157,7 @@ def convert_audio_only(media):
     # Handle the output file so that it overrides the existing one.
     new_media_filename = get_filename(media)
     new_media_path     = get_filepath(media)
-    new_media = new_media_path + '/' + new_media + '.mp3'
+    new_media          = new_media_path + '/' + new_media_filename + '.mp3'
 
     process = (
         ffmpeg
@@ -192,7 +189,7 @@ def convert_audiovisoual(media):
 
     video_preset = get_video_encoding()
     stream = ffmpeg.input(media)
-    stream = ffmpeg.output(stream, pwd + '/temp/' + new_filename, vcodec=video_preset['vcodec'], crf=video_preset['crf'], preset=video_preset['preset'], video_bitrate=video_preset['video_bitrate'], acodec='aac', audio_bitrate='320')
+    stream = ffmpeg.output(stream, pwd + '/temp/' + new_filename, vcodec=video_preset['vcodec'], crf=video_preset['crf'], preset=video_preset['preset'], video_bitrate=video_preset['video_bitrate'], acodec='aac', audio_bitrate='320k')
     ffmpeg.run(stream)
 
     delete_file(media, original_path + new_filename)
@@ -214,6 +211,17 @@ def delete_file(original_file, new_media):
         except OSError as e:
             # If it fails, inform the user.
             print("Error: %s - %s." % (e.new_media, e.strerror))
+
+
+def exclude_folders(settings, dirs):
+    """
+        Checks if a folder exists in the excluded ones and removes it from the list.
+    """
+    diff = set(settings['excluded_paths']) & set(dirs)
+    if diff:
+        for dir in diff:
+            # Removing the dir from dirs means it won't iterate over it.
+            dirs.remove(dir)
 
 
 def logger(message):
@@ -276,6 +284,8 @@ def main():
     settings = get_settings()
 
     for root, dirs, files in os.walk(settings['starting_path']):
+        exclude_folders(settings, dirs)
+
         for file in files:
             media_probe = []
 
@@ -299,10 +309,10 @@ def main():
                     print(f"You don't have permission to access or write to '{media_file}', skipping.")
                     continue
 
-                media_probe = ffmpeg.probe(media_file)["streams"]
-                media_meta = extract_media_meta(media_probe)
-                convert = do_convert(media_meta)
-
+                media_probe     = ffmpeg.probe(media_file)["streams"]
+                media_meta      = extract_media_meta(media_probe)
+                convert         = do_convert(media_meta)
+                
                 if convert:
                     # decide how to convert the file
                     if convert == 'audio':
@@ -310,15 +320,15 @@ def main():
                     elif convert == 'video':
                         convert_video_only(media_file)
                         # After converting one video, we exit till the next cron run.
-                        sys.exit()
+                        #sys.exit()
                     elif convert == 'audiovisual':
                         convert_audiovisoual(media_file)
                         # After converting one video, we exit till the next cron run.
-                        sys.exit()
+                        #sys.exit()
                 else:
                     print('File at: ' + media_file + ' is already on the correct format.\n')
                     continue
-        
+
 
 if __name__ == "__main__":  
   main() 
