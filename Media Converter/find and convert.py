@@ -19,9 +19,10 @@ def get_settings():
     """
     settings = {}
     
-    settings['filetypes'] = ('.avi', '.mp4', '.mov', '.mkv', '.wmv', '.mts', '.mp3', '.ogg', '.wma', '.flac', '.wav',)
+    settings['filetypes'] = ('.avi', '.mp4', '.mov', '.mkv', '.mpg', '.wmv', '.mts', '.mp3', '.ogg', '.wma', '.flac', '.wav',)
     settings['starting_path'] = '/Users/spirosaliprantis/'
     settings['excluded_paths'] = ('.yarn', 'sources',)
+    settings['mode'] = 'cron' # Choose between 'cron', 'script' modes
     
     return settings
 
@@ -77,10 +78,10 @@ def extract_media_meta(meta):
     audio       = {}
 
     for index,codec in enumerate(meta):
-        if codec['codec_type'] == 'video':
+        if 'codec_type' in codec and codec['codec_type'] == 'video':
             video['codec_name']         = meta[index]['codec_name']
             video['codec_tag_string']   = meta[index]['codec_tag_string']
-        elif codec['codec_type'] == 'audio':
+        elif 'codec_type' in codec and codec['codec_type'] == 'audio':
             audio['codec_name']         = meta[index]['codec_name']
 
     if video and video['codec_name'] != 'mjpeg':
@@ -136,7 +137,7 @@ def convert_video_only(media):
     stream = ffmpeg.output(stream, pwd + '/temp/' + new_filename, vcodec=video_preset['vcodec'], crf=video_preset['crf'], preset=video_preset['preset'], video_bitrate=video_preset['video_bitrate'])
     ffmpeg.run(stream)
 
-    delete_file(media, original_path + new_filename)
+    delete_file(media, pwd + '/temp/' + new_filename)
 
     # We move converted file out of temp, to their original location
     shutil.move(pwd + '/temp/' + new_filename, original_path + '/' + new_filename)
@@ -192,7 +193,7 @@ def convert_audiovisoual(media):
     stream = ffmpeg.output(stream, pwd + '/temp/' + new_filename, vcodec=video_preset['vcodec'], crf=video_preset['crf'], preset=video_preset['preset'], video_bitrate=video_preset['video_bitrate'], acodec='aac', audio_bitrate='320k')
     ffmpeg.run(stream)
 
-    delete_file(media, original_path + new_filename)
+    delete_file(media, pwd + '/temp/' + new_filename)
 
     # We move converted file out of temp, to their original location
     shutil.move(pwd + '/temp/' + new_filename, original_path + '/' + new_filename)
@@ -289,7 +290,7 @@ def main():
         for file in files:
             media_probe = []
 
-            if file.endswith(settings['filetypes']):
+            if file.lower().endswith(settings['filetypes']):
                 # Check what video format that file is.
                 
                 # read the audio/video file from the command line arguments
@@ -320,11 +321,13 @@ def main():
                     elif convert == 'video':
                         convert_video_only(media_file)
                         # After converting one video, we exit till the next cron run.
-                        #sys.exit()
+                        if settings['mode'] == 'cron':
+                            sys.exit()
                     elif convert == 'audiovisual':
                         convert_audiovisoual(media_file)
                         # After converting one video, we exit till the next cron run.
-                        #sys.exit()
+                        if settings['mode'] == 'cron':
+                            sys.exit()
                 else:
                     print('File at: ' + media_file + ' is already on the correct format.\n')
                     continue
